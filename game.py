@@ -66,7 +66,7 @@ def build(filename, tile_size):
 blocks = build("tiled/map_01/map_01_blocks.csv", TILE_SIZE)
 decoration_complements = build("tiled/map_01/map_01_decoration_complements.csv", TILE_SIZE)
 decorations = build("tiled/map_01/map_01_decoration.csv", TILE_SIZE)
-platforms = build("tiled/map_01/map_01_plataforms.csv", TILE_SIZE)
+platforms = build("tiled/map_01/map_01_platforms.csv", TILE_SIZE)
 traps = build("tiled/map_01/map_01_traps.csv", TILE_SIZE)
 itens = build("tiled/map_01/map_01_itens.csv", TILE_SIZE)
 win = build("tiled/map_01/map_01_win.csv", TILE_SIZE)
@@ -196,3 +196,9 @@ def update():
 
     if player.right > WIDTH:
         player.right = WIDTH
+
+    # ---------------- COLLISION WITH TRAPS ---------------------------
+    for trap in traps:
+        if player.colliderect(trap):
+            player.pos = PLAYER_START_POSITION
+            break
