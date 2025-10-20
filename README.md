@@ -53,7 +53,9 @@ pgzrun game.py
 
 ---
 
-**Assets:**
+**Links and Assets:**
+
+https://pygame-zero.readthedocs.io/en/stable/index.html
 
 https://kenney.nl/games
 
