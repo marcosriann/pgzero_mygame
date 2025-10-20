@@ -1,4 +1,6 @@
+from pgzero import music
 from pgzero.actor import Actor
+from pgzero.loaders import sounds
 from pygame import Rect
 
 # -------------- Window / Tile config --------
@@ -55,10 +57,11 @@ class Platform:
 
 
 class Item:
-    def __init__(self, tile_name, position, points=1):
+    def __init__(self, tile_name, position, sound_name=None, points=1):
         self.actor = Actor(tile_name)
         self.actor.topleft = position
 
+        self.sound_name = sound_name
         self.collected = False
         self.points = points
 
@@ -69,6 +72,8 @@ class Item:
     def collect(self):
         if not self.collected:
             self.collected = True
+            if self.sound_name and game.sound_on:
+                sounds.sound_name.play()
             return self.points
         return 0
 
@@ -78,7 +83,106 @@ class Enemy:
 
 
 class Player:
-    pass
+    def __init__(self, idle_frames, run_frames, pos):
+        self.idle_frames = idle_frames[:]
+        self.run_frames = run_frames[:]
+        self.actor = Actor(self.idle_frames[0])
+        self.actor.pos = pos
+        self.vx = 0
+        self.vy = 0
+        self.on_ground = False
+        self.animation_timer = 0
+        self.frame_index = 0
+        self.facing_right = True
+        self.lives = 3
+        self.score = 0
+        self.invulnerable_timer = 0  # small timer after hit
+
+    @property
+    def rect(self):
+        return Rect(self.actor.left, self.actor.top, self.actor.width, self.actor.height)
+
+    def update(self):
+        # apply gravity
+        self.vy += GRAVITY
+        self.actor.y += self.vy
+
+        # vertical collisions with platforms
+        platform_under, platform_over = game.check_vertical_collisions(self)
+        self.on_ground = platform_under
+
+        # jumping
+        if (keyboard.space or keyboard.up) and self.on_ground:
+            self.vy = JUMP_FORCE
+            if game.sound_on:
+                try:
+                    sounds.jump.play()
+                except Exception:
+                    pass
+
+        # horizontal movement
+        self.vx = 0
+        if keyboard.left:
+            self.vx = -PLAYER_SPEED
+            self.facing_right = False
+        if keyboard.right:
+            self.vx = PLAYER_SPEED
+            self.facing_right = True
+
+        self.actor.x += self.vx
+
+        # horizontal collisions
+        left_touch, right_touch = game.check_horizontal_collisions(self)
+
+        # constrain to screen
+        if self.actor.left < 0:
+            self.actor.left = 0
+        if self.actor.right > WIDTH:
+            self.actor.right = WIDTH
+
+        # animation update
+        self.animation_timer += 1
+        if self.animation_timer > 5:
+            self.animation_timer = 0
+            if abs(self.vx) > 0.1:
+                self.frame_index = (self.frame_index + 1) % len(self.run_frames)
+                self.actor.image = self.run_frames[self.frame_index]
+            else:
+                self.frame_index = (self.frame_index + 1) % len(self.idle_frames)
+                self.actor.image = self.idle_frames[self.frame_index]
+
+        self.actor.flip_x = not self.facing_right
+
+        # invulnerability countdown
+        if self.invulnerable_timer > 0:
+            self.invulnerable_timer -= 1
+
+    def draw(self):
+        self.actor.draw()
+
+    def hit(self):
+        if self.invulnerable_timer <= 0:
+            self.lives -= 1
+            self.invulnerable_timer = 60  # 1 second at 60 fps
+            if game.sound_on:
+                try:
+                    sounds.hurt.play()
+                except Exception:
+                    print("Error - try play sound")
+                    pass
+            if self.lives <= 0:
+                game.on_player_death()
+
+    def add_score(self, pts):
+        self.score += pts
+
+    def reset(self, pos):
+        self.actor.pos = pos
+        self.vx = 0
+        self.vy = 0
+        self.lives = 3
+        self.score = 0
+        self.invulnerable_timer = 0
 
 
 class Level:
@@ -200,8 +304,8 @@ class Menu:
 
             screen.draw.text("Made by Marcos Rian", center=(WIDTH // 2, HEIGHT // 2 + 150), color="white", fontsize=18)
 
-    def update_sound_button(self, on):
-        self.sound_btn.image = "button_sound_on" if on else "button_sound_off"
+    # def update_sound_button(self, on):
+    #     self.sound_btn.image = "button_sound_on" if on else "button_sound_off"
 
     def on_mouse_down(self, pos):
         if not self.visible:
@@ -227,7 +331,11 @@ class Game:
         self.level_index = 0
         self.current_level = None
 
-        # Player
+        # Player TODO: IMPLEMENTS PLAYER ANIMATIONS
+        # player_idle = ["hero_idle_0", "hero_idle_1", "hero_idle_2"]
+        # player_run = ["hero_run_0", "hero_run_1", "hero_run_2", "hero_run_3"]
+        # self.player = Player(player_idle, player_run, PLAYER_START_POSITION)
+        # self.font = None
 
         # Load First Level
         self.load_level(self.level_index)
@@ -239,13 +347,43 @@ class Game:
         self.current_level = Level(level_path)
         self.current_level.build()
 
+        # place player at start TODO: PLAYER
+        # self.player.reset(PLAYER_START_POSITION)
+
+        # background music
+        if self.sound_on:
+            try:
+                music.play("menu_music")
+                music.set_volume(0.5)
+            except Exception:
+                print("Error - music")
+                pass
+
+    def toggle_sound(self):
+        self.sound_on = not self.sound_on
+        # self.menu.update_sound_button(self.sound_on)
+        if self.sound_on:
+            try:
+                music.play("menu_music")
+                music.set_volume(0.5)
+            except Exception:
+                print("Error - music")
+                pass
+        else:
+            try:
+                music.stop()
+            except Exception:
+                print("Error - stop music")
+                pass
 
     # todo: teste
     def update(self):
         if self.state == "menu":
             return
         if self.state == "playing":
-            return
+            # TODO: player update
+            # self.player.update()
+            pass
 
 
 
@@ -259,10 +397,60 @@ class Game:
             screen.fill("skyblue")
             # draw level
             self.current_level.draw()
+            # TODO: draw player
+            # self.player.draw()
+            # self.draw_hud()
 
             if self.state == "gameover":
                 screen.draw.text("Game Over", center=(WIDTH // 2, HEIGHT // 2), fontsize=48,
                                  color="white")
+
+    def draw_hud(self):
+        life_text = f"Lives: {self.player.lives}"
+        score_text = f"Score: {self.player.score}"
+        screen.draw.text(life_text, (10, 10), fontsize=28, color="white")
+        screen.draw.text(score_text, (10, 40), fontsize=24, color="white")
+
+
+    def check_vertical_collisions(self, player_obj):
+        platform_under = False
+        platform_over = False
+        for tile in self.current_level.platforms:
+            if player_obj.actor.colliderect(tile.actor):
+                # falling
+                if player_obj.vy > 0 and player_obj.actor.bottom - player_obj.vy <= tile.actor.top + 1:
+                    player_obj.actor.bottom = tile.actor.top
+                    player_obj.vy = 0
+                    platform_under = True
+                # rising
+                elif player_obj.vy < 0:
+                    player_obj.actor.top = tile.actor.bottom
+                    player_obj.vy = 0
+                    platform_over = True
+        return platform_under, platform_over
+
+    def check_horizontal_collisions(self, player_obj):
+        """Return (platform_left, platform_right) booleans and clamp x if colliding."""
+        platform_left = False
+        platform_right = False
+        for tile in self.current_level.platforms:
+            if player_obj.actor.colliderect(tile.actor):
+                if player_obj.vx < 0:
+                    player_obj.actor.left = tile.actor.right
+                    platform_left = True
+                elif player_obj.vx > 0:
+                    player_obj.actor.right = tile.actor.left
+                    platform_right = True
+        return platform_left, platform_right
+
+    def on_player_death(self):
+        self.state = "gameover"
+        if self.sound_on:
+            try:
+                sounds.game_over.play()
+            except Exception:
+                print("Error - game over sound")
+                pass
 
 
 # create the game instance
@@ -273,14 +461,19 @@ def draw():
     game.draw()
 
 
-def update():
-    pass
+def update(dt):
+    if game.state == "playing":
+        game.update()
 
 def on_mouse_down(pos):
     if game.state == "menu":
         action = game.menu.on_mouse_down(pos)
         if action == "start":
             game.state = "playing"
+            if game.sound_on:
+                music.stop()
+                music.play("game_music")
+                music.set_volume(0.5)
         elif action == "toggle_sound":
             game.toggle_sound()
         elif action == "quit":
@@ -291,5 +484,15 @@ def on_key_down(key):
     if key == keys.ESCAPE:
         if game.state == "playing":
             game.state = "menu"
+            if game.sound_on:
+                music.stop()
+                music.play("menu_music")
+                music.set_volume(0.5)
         else:
             game.state = "playing"
+            if game.sound_on:
+                music.stop()
+                music.play("game_music")
+                music.set_volume(0.5)
+    if key == keys.M:
+        game.toggle_sound()
