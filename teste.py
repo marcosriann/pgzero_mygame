@@ -128,7 +128,6 @@ class Player:
         if keyboard.right:
             self.vx = PLAYER_SPEED
             self.facing_right = True
-
         self.actor.x += self.vx
 
         # horizontal collisions
@@ -331,11 +330,10 @@ class Game:
         self.level_index = 0
         self.current_level = None
 
-        # Player TODO: IMPLEMENTS PLAYER ANIMATIONS
-        # player_idle = ["hero_idle_0", "hero_idle_1", "hero_idle_2"]
-        # player_run = ["hero_run_0", "hero_run_1", "hero_run_2", "hero_run_3"]
-        # self.player = Player(player_idle, player_run, PLAYER_START_POSITION)
-        # self.font = None
+        player_idle = ["player_idle_0", "player_idle_1", "player_idle_2", "player_idle_3"]
+        player_run = ["player_run_0", "player_run_1", "player_run_2", "player_run_3", "player_run_4", "player_run_5", "player_run_6", "player_run_7"]
+        self.player = Player(player_idle, player_run, PLAYER_START_POSITION)
+        self.font = None
 
         # Load First Level
         self.load_level(self.level_index)
@@ -347,8 +345,8 @@ class Game:
         self.current_level = Level(level_path)
         self.current_level.build()
 
-        # place player at start TODO: PLAYER
-        # self.player.reset(PLAYER_START_POSITION)
+        # place player at start
+        self.player.reset(PLAYER_START_POSITION)
 
         # background music
         if self.sound_on:
@@ -376,18 +374,17 @@ class Game:
                 print("Error - stop music")
                 pass
 
-    # todo: teste
+    # todo:
     def update(self):
         if self.state == "menu":
             return
         if self.state == "playing":
-            # TODO: player update
-            # self.player.update()
-            pass
+            self.player.update()
+
+            # TODO: updates - itens, enemies, traps ...
 
 
 
-    # todo: teste
     def draw(self):
         if self.state == "menu":
             self.menu.draw()
@@ -397,9 +394,8 @@ class Game:
             screen.fill("skyblue")
             # draw level
             self.current_level.draw()
-            # TODO: draw player
-            # self.player.draw()
-            # self.draw_hud()
+            self.player.draw()
+            self.draw_hud()
 
             if self.state == "gameover":
                 screen.draw.text("Game Over", center=(WIDTH // 2, HEIGHT // 2), fontsize=48,
@@ -415,10 +411,11 @@ class Game:
     def check_vertical_collisions(self, player_obj):
         platform_under = False
         platform_over = False
+
         for tile in self.current_level.platforms:
             if player_obj.actor.colliderect(tile.actor):
                 # falling
-                if player_obj.vy > 0 and player_obj.actor.bottom - player_obj.vy <= tile.actor.top + 1:
+                if player_obj.vy > 0:
                     player_obj.actor.bottom = tile.actor.top
                     player_obj.vy = 0
                     platform_under = True
@@ -427,20 +424,22 @@ class Game:
                     player_obj.actor.top = tile.actor.bottom
                     player_obj.vy = 0
                     platform_over = True
+
         return platform_under, platform_over
 
     def check_horizontal_collisions(self, player_obj):
-        """Return (platform_left, platform_right) booleans and clamp x if colliding."""
         platform_left = False
         platform_right = False
+
         for tile in self.current_level.platforms:
             if player_obj.actor.colliderect(tile.actor):
                 if player_obj.vx < 0:
-                    player_obj.actor.left = tile.actor.right
+                    player_obj.actor.left = tile.actor.right + 2
                     platform_left = True
                 elif player_obj.vx > 0:
-                    player_obj.actor.right = tile.actor.left
+                    player_obj.actor.right = tile.actor.left - 2
                     platform_right = True
+
         return platform_left, platform_right
 
     def on_player_death(self):
