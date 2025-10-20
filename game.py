@@ -80,8 +80,56 @@ class Item:
         self.collected = False
 
 
-class Enemy:
-    pass
+class EnemyBat:
+    def __init__(self, right_frames, left_frames, pos, speed=2):
+        self.right_frames = right_frames[:]
+        self.left_frames = left_frames[:]
+        self.actor = Actor(self.right_frames[0])
+        self.actor.pos = pos
+        self.speed = speed
+        self.direction = 1  # 1 = right, -1 = left
+        self.frame_index = 0
+        self.animation_timer = 0
+
+    @property
+    def rect(self):
+        return Rect(self.actor.left, self.actor.top, self.actor.width, self.actor.height)
+
+    def update(self, blocks):
+        # Move horizontally, invert direction when hitting screen edges or a blocks
+        self.actor.x += self.speed * self.direction
+
+        # screen edges collision
+        if self.actor.right >= WIDTH:
+            self.actor.right = WIDTH
+            self.direction = -1
+        elif self.actor.left <= 0:
+            self.actor.left = 0
+            self.direction = 1
+
+        # blocks collision
+        for tile_list in blocks:
+            for tile in tile_list:
+                if self.rect.colliderect(tile.rect):
+                    if self.direction > 0:
+                        self.actor.right = tile.rect.left
+                    elif self.direction < 0:
+                        self.actor.left = tile.rect.right
+                    self.direction *= -1
+                    break
+
+        # animation
+        self.animation_timer += 1
+        if self.animation_timer > 6:
+            self.animation_timer = 0
+            self.frame_index = (self.frame_index + 1) % len(self.right_frames)
+            if self.direction > 0:
+                self.actor.image = self.right_frames[self.frame_index]
+            else:
+                self.actor.image = self.left_frames[self.frame_index]
+
+    def draw(self):
+        self.actor.draw()
 
 
 class Player:
@@ -159,12 +207,15 @@ class Player:
             self.invulnerable_timer -= 1
 
     def draw(self):
+        # hit invulnerable effect
+        if self.invulnerable_timer > 0 and (self.invulnerable_timer // 8) % 2 == 0:
+            return
         self.actor.draw()
 
     def hit(self):
         if self.invulnerable_timer <= 0:
             self.lives -= 1
-            self.invulnerable_timer = 60  # 1 second at 60 fps
+            self.invulnerable_timer = 60 * 1.5  # 60 = 1 second at 60 fps
             if game.sound_on:
                 try:
                     sounds.hurt.play()
@@ -193,14 +244,15 @@ class Level:
         self.tile_size = tile_size
 
         # data files expected
-        self.background_file = base_path + "map_01_background.csv"
-        self.blocks_file = base_path + "map_01_blocks.csv"
-        self.decoration_complements_file = base_path + "map_01_decoration_complements.csv"
-        self.decorations_file = base_path + "map_01_decoration.csv"
-        self.platforms_file = base_path + "map_01_platforms.csv"
-        self.traps_file = base_path + "map_01_traps.csv"
-        self.items_file = base_path + "map_01_itens.csv"
-        self.win_file = base_path + "map_01_win.csv"
+        self.background_file = base_path + "background.csv"
+        self.blocks_file = base_path + "blocks.csv"
+        self.decoration_complements_file = base_path + "decoration_complements.csv"
+        self.decorations_file = base_path + "decoration.csv"
+        self.platforms_file = base_path + "platforms.csv"
+        self.traps_file = base_path + "traps.csv"
+        self.items_file = base_path + "itens.csv"
+        self.win_file = base_path + "win.csv"
+        self.bats_file = base_path + "bats.csv"
 
         # containers
         self.background = []
@@ -211,6 +263,7 @@ class Level:
         self.traps = []
         self.items = []
         self.win = []
+        self.bats = []
 
     def build(self):
         # Build layers from CSVs files
@@ -244,6 +297,23 @@ class Level:
         items_platform = build_layer(self.items_file)
         self.items = [Item("tiles/tile_0067", (p.actor.left, p.actor.top), points=1) for p in items_platform]
 
+        # build bats (enemies)
+        bats_matrix = load_csv_map(self.bats_file)
+        self.bats = []
+        for row in range(len(bats_matrix)):
+            for col in range(len(bats_matrix[0])):
+                tile_num = bats_matrix[row][col]
+                if tile_num != -1:
+                    position = (self.tile_size * col, self.tile_size * row)
+                    # Cria um morcego
+                    bat = EnemyBat(
+                        right_frames=["enemy_004", "enemy_005", "enemy_006"],
+                        left_frames=["enemy_001", "enemy_002", "enemy_003"],
+                        pos=position,
+                        speed=2
+                    )
+                    self.bats.append(bat)
+
     # drawing
     def draw(self):
         for bg in self.background:
@@ -270,6 +340,8 @@ class Level:
         for w in self.win:
             w.draw()
 
+        for bat in self.bats:
+            bat.draw()
 
     def reset(self):
         for item in self.items:
@@ -369,7 +441,7 @@ class Game:
         self.game_over_screen = GameOver()
 
         # Level
-        self.level_paths = ["tiled/map_01/"]  # add more paths for more levels
+        self.level_paths = ["tiled/map_01/", "tiled/map_02/"]  # add more paths for more levels
         self.level_index = 0
         self.current_level = None
 
@@ -417,14 +489,19 @@ class Game:
                 print("Error - stop music")
                 pass
 
-    # todo:
     def update(self):
         if self.state == "menu":
             return
         if self.state == "playing":
             self.player.update()
 
-            # TODO: updates - enemies ...
+            # bats (enemies)
+            for bat in self.current_level.bats:
+                bat.update([self.current_level.blocks, self.current_level.platforms, self.current_level.decorations])
+                if self.player.actor.colliderect(bat.actor):
+                    self.player.hit()
+                    if self.player.lives <= 0:
+                        break
 
             # items collection
             for item in self.current_level.items:
@@ -439,6 +516,24 @@ class Game:
                     self.player.actor.pos = PLAYER_START_POSITION
                     if self.player.lives <= 0:
                         break
+
+            # win / next level
+            for w in self.current_level.win:
+                if self.player.actor.colliderect(w.actor):
+                    # play win sound and advance
+                    if self.sound_on:
+                        try:
+                            sounds.win.play()
+                        except Exception:
+                            pass
+                    # next level (if exists)
+                    self.level_index += 1
+                    if self.level_index >= len(self.level_paths):
+                        # loop back or end game
+                        self.state = "gameover"
+                    else:
+                        self.load_level(self.level_index)
+
 
     def draw(self):
         if self.state == "menu":

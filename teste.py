@@ -244,15 +244,15 @@ class Level:
         self.tile_size = tile_size
 
         # data files expected
-        self.background_file = base_path + "map_01_background.csv"
-        self.blocks_file = base_path + "map_01_blocks.csv"
-        self.decoration_complements_file = base_path + "map_01_decoration_complements.csv"
-        self.decorations_file = base_path + "map_01_decoration.csv"
-        self.platforms_file = base_path + "map_01_platforms.csv"
-        self.traps_file = base_path + "map_01_traps.csv"
-        self.items_file = base_path + "map_01_itens.csv"
-        self.win_file = base_path + "map_01_win.csv"
-        self.bats_file = base_path + "map_01_bats.csv"
+        self.background_file = base_path + "background.csv"
+        self.blocks_file = base_path + "blocks.csv"
+        self.decoration_complements_file = base_path + "decoration_complements.csv"
+        self.decorations_file = base_path + "decoration.csv"
+        self.platforms_file = base_path + "platforms.csv"
+        self.traps_file = base_path + "traps.csv"
+        self.items_file = base_path + "itens.csv"
+        self.win_file = base_path + "win.csv"
+        self.bats_file = base_path + "bats.csv"
 
         # containers
         self.background = []
@@ -441,7 +441,7 @@ class Game:
         self.game_over_screen = GameOver()
 
         # Level
-        self.level_paths = ["tiled/map_01/"]  # add more paths for more levels
+        self.level_paths = ["tiled/map_01/", "tiled/map_02/"]  # add more paths for more levels
         self.level_index = 0
         self.current_level = None
 
@@ -489,14 +489,11 @@ class Game:
                 print("Error - stop music")
                 pass
 
-    # todo:
     def update(self):
         if self.state == "menu":
             return
         if self.state == "playing":
             self.player.update()
-
-            # TODO: updates - win
 
             # bats (enemies)
             for bat in self.current_level.bats:
@@ -519,6 +516,24 @@ class Game:
                     self.player.actor.pos = PLAYER_START_POSITION
                     if self.player.lives <= 0:
                         break
+
+            # win / next level
+            for w in self.current_level.win:
+                if self.player.actor.colliderect(w.actor):
+                    # play win sound and advance
+                    if self.sound_on:
+                        try:
+                            sounds.win.play()
+                        except Exception:
+                            pass
+                    # next level (if exists)
+                    self.level_index += 1
+                    if self.level_index >= len(self.level_paths):
+                        # loop back or end game
+                        self.state = "gameover"
+                    else:
+                        self.load_level(self.level_index)
+
 
     def draw(self):
         if self.state == "menu":
