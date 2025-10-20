@@ -57,11 +57,10 @@ class Platform:
 
 
 class Item:
-    def __init__(self, tile_name, position, sound_name=None, points=1):
+    def __init__(self, tile_name, position, points=1):
         self.actor = Actor(tile_name)
         self.actor.topleft = position
 
-        self.sound_name = sound_name
         self.collected = False
         self.points = points
 
@@ -72,10 +71,13 @@ class Item:
     def collect(self):
         if not self.collected:
             self.collected = True
-            if self.sound_name and game.sound_on:
-                sounds.sound_name.play()
+            if game.sound_on:
+                sounds.coin.play()
             return self.points
         return 0
+
+    def reset(self):
+        self.collected = False
 
 
 class Enemy:
@@ -269,6 +271,11 @@ class Level:
             w.draw()
 
 
+    def reset(self):
+        for item in self.items:
+            item.reset()
+
+
 class Menu:
     def __init__(self):
         self.start_btn = Actor("ui/button_green")
@@ -301,7 +308,7 @@ class Menu:
             self.quit_btn.draw()
             screen.draw.text("Exit", center=(WIDTH // 2, HEIGHT // 2 + 80), color="black")
 
-            screen.draw.text("Made by Marcos Rian", center=(WIDTH // 2, HEIGHT // 2 + 150), color="white", fontsize=18)
+            screen.draw.text("Developed by Marcos Rian", center=(WIDTH // 2, HEIGHT // 2 + 150), color="white", fontsize=18)
 
     # def update_sound_button(self, on):
     #     self.sound_btn.image = "button_sound_on" if on else "button_sound_off"
@@ -318,12 +325,48 @@ class Menu:
         return None
 
 
+class GameOver:
+    def __init__(self):
+        self.start_btn = Actor("ui/button_green")
+        self.menu_btn = Actor("ui/button_yellow")
+        # place
+        self.start_btn.center = (WIDTH // 2, HEIGHT // 2 - 40)
+        self.menu_btn.center = (WIDTH // 2, HEIGHT // 2 + 20)
+
+        self.visible = True
+
+    def draw(self):
+        if self.visible:
+
+            screen.draw.filled_rect(Rect(312, 100, WIDTH-624, HEIGHT-200), (194, 230, 255))
+            screen.draw.text("Game Over", center=(WIDTH // 2, HEIGHT // 2 - 120), fontsize=48, color="black")
+
+            self.start_btn.draw()
+            screen.draw.text("Start", center=(WIDTH // 2, HEIGHT // 2 - 40), color="black")
+
+            self.menu_btn.draw()
+            screen.draw.text("Menu", center=(WIDTH // 2, HEIGHT // 2 + 20), color="black")
+
+            screen.draw.text("Developed by Marcos Rian", center=(WIDTH // 2, HEIGHT // 2 + 150), color="white", fontsize=18)
+
+    def on_mouse_down(self, pos):
+        if not self.visible:
+            return None
+        if self.start_btn.collidepoint(pos):
+            return "start"
+        if self.menu_btn.collidepoint(pos):
+            return "menu"
+        return None
+
+
 class Game:
     def __init__(self):
         # Menu
         self.state = "menu" # state: 'menu', 'playing', 'gameover'
         self.sound_on = True
         self.menu = Menu()
+
+        self.game_over_screen = GameOver()
 
         # Level
         self.level_paths = ["tiled/map_01/"]  # add more paths for more levels
@@ -381,9 +424,21 @@ class Game:
         if self.state == "playing":
             self.player.update()
 
-            # TODO: updates - itens, enemies, traps ...
+            # TODO: updates - enemies ...
 
+            # items collection
+            for item in self.current_level.items:
+                if not item.collected and self.player.actor.colliderect(item.actor):
+                    pts = item.collect()
+                    self.player.add_score(pts)
 
+            # traps collision => reset to start and lose life
+            for trap in self.current_level.traps:
+                if self.player.actor.colliderect(trap.actor):
+                    self.player.hit()
+                    self.player.actor.pos = PLAYER_START_POSITION
+                    if self.player.lives <= 0:
+                        break
 
     def draw(self):
         if self.state == "menu":
@@ -398,15 +453,13 @@ class Game:
             self.draw_hud()
 
             if self.state == "gameover":
-                screen.draw.text("Game Over", center=(WIDTH // 2, HEIGHT // 2), fontsize=48,
-                                 color="white")
+                self.game_over_screen.draw()
 
     def draw_hud(self):
         life_text = f"Lives: {self.player.lives}"
         score_text = f"Score: {self.player.score}"
         screen.draw.text(life_text, (10, 10), fontsize=28, color="white")
         screen.draw.text(score_text, (10, 40), fontsize=24, color="white")
-
 
     def check_vertical_collisions(self, player_obj):
         platform_under = False
@@ -444,8 +497,15 @@ class Game:
 
     def on_player_death(self):
         self.state = "gameover"
+        # player reset
+        self.player.reset(PLAYER_START_POSITION)
+        # trap reset
+        if self.current_level is not None:
+            self.current_level.reset()
+
         if self.sound_on:
             try:
+                music.stop()
                 sounds.game_over.play()
             except Exception:
                 print("Error - game over sound")
@@ -465,19 +525,26 @@ def update(dt):
         game.update()
 
 def on_mouse_down(pos):
+    action = ""
+
     if game.state == "menu":
         action = game.menu.on_mouse_down(pos)
-        if action == "start":
-            game.state = "playing"
-            if game.sound_on:
-                music.stop()
-                music.play("game_music")
-                music.set_volume(0.5)
-        elif action == "toggle_sound":
-            game.toggle_sound()
-        elif action == "quit":
-            raise SystemExit
 
+    if game.state == "gameover":
+        action = game.game_over_screen.on_mouse_down(pos)
+
+    if action == "start":
+        game.state = "playing"
+        if game.sound_on:
+            music.stop()
+            music.play("game_music")
+            music.set_volume(0.5)
+    elif action == "toggle_sound":
+        game.toggle_sound()
+    elif action == "menu":
+        game.state = "menu"
+    elif action == "quit":
+        raise SystemExit
 
 def on_key_down(key):
     if key == keys.ESCAPE:
