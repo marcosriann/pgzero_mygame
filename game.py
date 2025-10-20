@@ -1,204 +1,564 @@
+from pgzero import music
 from pgzero.actor import Actor
+from pgzero.loaders import sounds
+from pygame import Rect
 
-# tiles constants
+# -------------- Window / Tile config --------
 TILE_SIZE = 36
 COLS = 26
 ROWS = 15
+WIDTH = TILE_SIZE * COLS
+HEIGHT = TILE_SIZE * ROWS
+TITLE = "Platform Game"
 
-# window size
-WIDTH = TILE_SIZE * COLS # ~936
-HEIGHT = TILE_SIZE * ROWS # ~580
-TITLE = "Platform game"
-
-# Constants of physics
+# ------------- Physics constants ----------
 GRAVITY = 0.5
-Y_SPEED_START = 0 # Vertical start speed
-X_SPEED_START = 0 # Horizontal start speed
 JUMP_FORCE = -9
-X_SPEED = 3 # Player's horizontal speed.
+PLAYER_SPEED = 3
 
-# Initial position constants
+# ------------ Player start ---------------
 PLAYER_START_POSITION = TILE_SIZE, HEIGHT / 2
 
-# ----------- Player ---------------------------
-# player = Actor("tiles/characters/tile_0000")
-player = Actor("tile_t")
-player.pos = PLAYER_START_POSITION
-player.vy = Y_SPEED_START
-player.vx = X_SPEED_START
 
-
-# ----------  Map construtor ----------------
-# Construct the elements before drawing
-def build(filename, tile_size):
-    # Opening the file as read only
+# ---------------- Load csv Map -------------------
+# Load a CSV map file into a 2D int matrix.
+def load_csv_map(filename):
+    # Opening the file
     with open(filename, "r") as file:
         # Extracting content and breaking lines
         contents = file.read().splitlines()
 
     # breaking the lines and creating a matrix
-    contents = [c.split(",") for c in contents]
+    matrix = [line.split(",") for line in contents if line.strip() != ""]
 
-    for row in range(len(contents)):
-        for col in range(len(contents[0])):
-            val = contents[row][col]
+    for row_idx, row in enumerate(matrix):
+        for col_idx, val in enumerate(row):
             # validated each position of the matrix
-            if val.isdigit() or (val[0] == "-" and val[1:].isdigit()):
+            if val.isdigit() or (val and val[0] == "-" and val[1:].isdigit()):
                 # converting to int
-                contents[row][col] = int(val)
+                matrix[row_idx][col_idx] = int(val)
+            else:
+                matrix[row_idx][col_idx] = -1
 
-    items = []
+    return matrix
 
-    for row in range(len(contents)):
-        for col in range(len(contents[0])):
-            tile_num = contents[row][col]
-            # Check if the space is not empty (-1)
-            if tile_num != -1:
-                # Creating Actors for each tile
-                item = Actor(f"tiles/tile_{tile_num:04d}")
-                # Position the Actors
-                item.topleft = (tile_size * col, tile_size * row)
+# ---------------- Classes -------------------
+class Platform:
+    def __init__(self, tile_name, position):
+        self.actor = Actor(tile_name)
+        self.actor.topleft = position
+        self.rect = Rect(self.actor.left, self.actor.top, self.actor.width, self.actor.height)
 
-                items.append(item)
-    return items
+    def draw(self):
+        self.actor.draw()
 
-# Reading platform and obstacle files
-blocks = build("tiled/map_01/map_01_blocks.csv", TILE_SIZE)
-decoration_complements = build("tiled/map_01/map_01_decoration_complements.csv", TILE_SIZE)
-decorations = build("tiled/map_01/map_01_decoration.csv", TILE_SIZE)
-platforms = build("tiled/map_01/map_01_platforms.csv", TILE_SIZE)
-traps = build("tiled/map_01/map_01_traps.csv", TILE_SIZE)
-itens = build("tiled/map_01/map_01_itens.csv", TILE_SIZE)
-win = build("tiled/map_01/map_01_win.csv", TILE_SIZE)
+    def update_rect(self):
+        self.rect.topleft = (self.actor.left, self.actor.top)
 
 
-# ----------------- collisions -----------------------
-# horizontal collision with platforms
-def collision_platform_x():
+class Item:
+    def __init__(self, tile_name, position, points=1):
+        self.actor = Actor(tile_name)
+        self.actor.topleft = position
 
-    # variables to check if the player is colliding on the left or right
-    platform_left = False
-    platform_right = False
+        self.collected = False
+        self.points = points
 
-    for tile in platforms:
-        if player.colliderect(tile):
-            # If player going left
-            if player.vx < 0:
-                # Place the player on the right side of the platform
-                player.left = tile.right
-                platform_left = True
+    def draw(self):
+        if not self.collected:
+            self.actor.draw()
 
-            # If player going right
-            elif player.vx > 0:
-                # Place the player on the platform
-                player.right = tile.left
-                platform_right = True
+    def collect(self):
+        if not self.collected:
+            self.collected = True
+            if game.sound_on:
+                sounds.coin.play()
+            return self.points
+        return 0
 
-    return platform_left, platform_right
-
-# vertical collision with platforms
-def collision_platform_y():
-
-    # variables to check if the player is colliding
-    platform_under = False # down
-    platform_over = False # up
-
-    for tile in platforms:
-        if player.colliderect(tile):
-
-            # If the player is falling (y velocity > 0)
-            if player.vy > 0:
-                # Place the player's base over the tile
-                player.bottom = tile.top
-                # player stops falling
-                player.vy = 0
-                platform_under = True
-
-            # If not falling, it could still be rising or standing still
-            # If the player is rising (y-speed < 0)
-            elif player.vy < 0:
-                # Place the player's head under the platform
-                player.top = tile.bottom
-                # player starts to fall
-                player.vy = 0
-                platform_over = True
-
-    return platform_under, platform_over
+    def reset(self):
+        self.collected = False
 
 
+class Enemy:
+    pass
+
+
+class Player:
+    def __init__(self, idle_frames, run_frames, pos):
+        self.idle_frames = idle_frames[:]
+        self.run_frames = run_frames[:]
+        self.actor = Actor(self.idle_frames[0])
+        self.actor.pos = pos
+        self.vx = 0
+        self.vy = 0
+        self.on_ground = False
+        self.animation_timer = 0
+        self.frame_index = 0
+        self.facing_right = True
+        self.lives = 3
+        self.score = 0
+        self.invulnerable_timer = 0  # small timer after hit
+
+    @property
+    def rect(self):
+        return Rect(self.actor.left, self.actor.top, self.actor.width, self.actor.height)
+
+    def update(self):
+        # apply gravity
+        self.vy += GRAVITY
+        self.actor.y += self.vy
+
+        # vertical collisions with platforms
+        platform_under, platform_over = game.check_vertical_collisions(self)
+        self.on_ground = platform_under
+
+        # jumping
+        if (keyboard.space or keyboard.up) and self.on_ground:
+            self.vy = JUMP_FORCE
+            if game.sound_on:
+                try:
+                    sounds.jump.play()
+                except Exception:
+                    pass
+
+        # horizontal movement
+        self.vx = 0
+        if keyboard.left:
+            self.vx = -PLAYER_SPEED
+            self.facing_right = False
+        if keyboard.right:
+            self.vx = PLAYER_SPEED
+            self.facing_right = True
+        self.actor.x += self.vx
+
+        # horizontal collisions
+        left_touch, right_touch = game.check_horizontal_collisions(self)
+
+        # constrain to screen
+        if self.actor.left < 0:
+            self.actor.left = 0
+        if self.actor.right > WIDTH:
+            self.actor.right = WIDTH
+
+        # animation update
+        self.animation_timer += 1
+        if self.animation_timer > 5:
+            self.animation_timer = 0
+            if abs(self.vx) > 0.1:
+                self.frame_index = (self.frame_index + 1) % len(self.run_frames)
+                self.actor.image = self.run_frames[self.frame_index]
+            else:
+                self.frame_index = (self.frame_index + 1) % len(self.idle_frames)
+                self.actor.image = self.idle_frames[self.frame_index]
+
+        self.actor.flip_x = not self.facing_right
+
+        # invulnerability countdown
+        if self.invulnerable_timer > 0:
+            self.invulnerable_timer -= 1
+
+    def draw(self):
+        self.actor.draw()
+
+    def hit(self):
+        if self.invulnerable_timer <= 0:
+            self.lives -= 1
+            self.invulnerable_timer = 60  # 1 second at 60 fps
+            if game.sound_on:
+                try:
+                    sounds.hurt.play()
+                except Exception:
+                    print("Error - try play sound")
+                    pass
+            if self.lives <= 0:
+                game.on_player_death()
+
+    def add_score(self, pts):
+        self.score += pts
+
+    def reset(self, pos):
+        self.actor.pos = pos
+        self.vx = 0
+        self.vy = 0
+        self.lives = 3
+        self.score = 0
+        self.invulnerable_timer = 0
+
+
+class Level:
+    def __init__(self, base_path, tile_size = TILE_SIZE):
+        # base_path like "tiled/map_01/"
+        self.base_path = base_path
+        self.tile_size = tile_size
+
+        # data files expected
+        self.background_file = base_path + "map_01_background.csv"
+        self.blocks_file = base_path + "map_01_blocks.csv"
+        self.decoration_complements_file = base_path + "map_01_decoration_complements.csv"
+        self.decorations_file = base_path + "map_01_decoration.csv"
+        self.platforms_file = base_path + "map_01_platforms.csv"
+        self.traps_file = base_path + "map_01_traps.csv"
+        self.items_file = base_path + "map_01_itens.csv"
+        self.win_file = base_path + "map_01_win.csv"
+
+        # containers
+        self.background = []
+        self.blocks = []
+        self.decoration_complements = []
+        self.decorations = []
+        self.platforms = []
+        self.traps = []
+        self.items = []
+        self.win = []
+
+    def build(self):
+        # Build layers from CSVs files
+        def build_layer(file_path):
+            try:
+                matrix = load_csv_map(file_path)
+            except Exception:
+                print("Level Error reading CVS file")
+                return []
+
+            tiles_list = []
+
+            for row in range(len(matrix)):
+                for col in range(len(matrix[0])):
+                    tile_num = matrix[row][col]
+                    if tile_num != -1:
+                        tile_name = f"tiles/tile_{tile_num:04d}"
+                        position = (self.tile_size * col, self.tile_size * row)
+                        tiles_list.append(Platform(tile_name, position))
+
+            return tiles_list
+
+        self.background = build_layer(self.background_file)
+        self.blocks = build_layer(self.blocks_file)
+        self.decoration_complements = build_layer(self.decoration_complements_file)
+        self.decorations = build_layer(self.decorations_file)
+        self.platforms = build_layer(self.platforms_file)
+        self.traps = build_layer(self.traps_file)
+        self.win = build_layer(self.win_file)
+
+        items_platform = build_layer(self.items_file)
+        self.items = [Item("tiles/tile_0067", (p.actor.left, p.actor.top), points=1) for p in items_platform]
+
+    # drawing
+    def draw(self):
+        for bg in self.background:
+            bg.draw()
+
+        for block in self.blocks:
+            block.draw()
+
+        for decoration_comp in self.decoration_complements:
+            decoration_comp.draw()
+
+        for decoration in self.decorations:
+            decoration.draw()
+
+        for platform in self.platforms:
+            platform.draw()
+
+        for trap in self.traps:
+            trap.draw()
+
+        for item in self.items:
+            item.draw()
+
+        for w in self.win:
+            w.draw()
+
+
+    def reset(self):
+        for item in self.items:
+            item.reset()
+
+
+class Menu:
+    def __init__(self):
+        self.start_btn = Actor("ui/button_green")
+        self.sound_btn = Actor("ui/button_yellow")
+        self.quit_btn = Actor("ui/button_red")
+        self.level_background = Level("tiled/map_01/")
+        # place
+        self.start_btn.center = (WIDTH // 2, HEIGHT // 2 - 40)
+        self.sound_btn.center = (WIDTH // 2, HEIGHT // 2 + 20)
+        self.quit_btn.center = (WIDTH // 2, HEIGHT // 2 + 80)
+
+        self.visible = True
+
+    def draw(self):
+        if self.visible:
+
+            self.level_background.build()
+            self.level_background.draw()
+
+            screen.draw.filled_rect(Rect(312, 100, WIDTH-624, HEIGHT-200), (194, 230, 255))
+
+            screen.draw.text("Platform Game", center=(WIDTH // 2, HEIGHT // 2 - 120), fontsize=48, color="black")
+
+            self.start_btn.draw()
+            screen.draw.text("Start", center=(WIDTH // 2, HEIGHT // 2 - 40), color="black")
+
+            self.sound_btn.draw()
+            screen.draw.text("Sound", center=(WIDTH // 2, HEIGHT // 2 + 20), color="black")
+
+            self.quit_btn.draw()
+            screen.draw.text("Exit", center=(WIDTH // 2, HEIGHT // 2 + 80), color="black")
+
+            screen.draw.text("Developed by Marcos Rian", center=(WIDTH // 2, HEIGHT // 2 + 150), color="white", fontsize=18)
+
+    # def update_sound_button(self, on):
+    #     self.sound_btn.image = "button_sound_on" if on else "button_sound_off"
+
+    def on_mouse_down(self, pos):
+        if not self.visible:
+            return None
+        if self.start_btn.collidepoint(pos):
+            return "start"
+        if self.sound_btn.collidepoint(pos):
+            return "toggle_sound"
+        if self.quit_btn.collidepoint(pos):
+            return "quit"
+        return None
+
+
+class GameOver:
+    def __init__(self):
+        self.start_btn = Actor("ui/button_green")
+        self.menu_btn = Actor("ui/button_yellow")
+        # place
+        self.start_btn.center = (WIDTH // 2, HEIGHT // 2 - 40)
+        self.menu_btn.center = (WIDTH // 2, HEIGHT // 2 + 20)
+
+        self.visible = True
+
+    def draw(self):
+        if self.visible:
+
+            screen.draw.filled_rect(Rect(312, 100, WIDTH-624, HEIGHT-200), (194, 230, 255))
+            screen.draw.text("Game Over", center=(WIDTH // 2, HEIGHT // 2 - 120), fontsize=48, color="black")
+
+            self.start_btn.draw()
+            screen.draw.text("Start", center=(WIDTH // 2, HEIGHT // 2 - 40), color="black")
+
+            self.menu_btn.draw()
+            screen.draw.text("Menu", center=(WIDTH // 2, HEIGHT // 2 + 20), color="black")
+
+            screen.draw.text("Developed by Marcos Rian", center=(WIDTH // 2, HEIGHT // 2 + 150), color="white", fontsize=18)
+
+    def on_mouse_down(self, pos):
+        if not self.visible:
+            return None
+        if self.start_btn.collidepoint(pos):
+            return "start"
+        if self.menu_btn.collidepoint(pos):
+            return "menu"
+        return None
+
+
+class Game:
+    def __init__(self):
+        # Menu
+        self.state = "menu" # state: 'menu', 'playing', 'gameover'
+        self.sound_on = True
+        self.menu = Menu()
+
+        self.game_over_screen = GameOver()
+
+        # Level
+        self.level_paths = ["tiled/map_01/"]  # add more paths for more levels
+        self.level_index = 0
+        self.current_level = None
+
+        player_idle = ["player_idle_0", "player_idle_1", "player_idle_2", "player_idle_3"]
+        player_run = ["player_run_0", "player_run_1", "player_run_2", "player_run_3", "player_run_4", "player_run_5", "player_run_6", "player_run_7"]
+        self.player = Player(player_idle, player_run, PLAYER_START_POSITION)
+        self.font = None
+
+        # Load First Level
+        self.load_level(self.level_index)
+
+    def load_level(self, index):
+        # reset player, load level data and build
+        self.level_index = index % len(self.level_paths)
+        level_path = self.level_paths[self.level_index]
+        self.current_level = Level(level_path)
+        self.current_level.build()
+
+        # place player at start
+        self.player.reset(PLAYER_START_POSITION)
+
+        # background music
+        if self.sound_on:
+            try:
+                music.play("menu_music")
+                music.set_volume(0.5)
+            except Exception:
+                print("Error - music")
+                pass
+
+    def toggle_sound(self):
+        self.sound_on = not self.sound_on
+        # self.menu.update_sound_button(self.sound_on)
+        if self.sound_on:
+            try:
+                music.play("menu_music")
+                music.set_volume(0.5)
+            except Exception:
+                print("Error - music")
+                pass
+        else:
+            try:
+                music.stop()
+            except Exception:
+                print("Error - stop music")
+                pass
+
+    # todo:
+    def update(self):
+        if self.state == "menu":
+            return
+        if self.state == "playing":
+            self.player.update()
+
+            # TODO: updates - enemies ...
+
+            # items collection
+            for item in self.current_level.items:
+                if not item.collected and self.player.actor.colliderect(item.actor):
+                    pts = item.collect()
+                    self.player.add_score(pts)
+
+            # traps collision => reset to start and lose life
+            for trap in self.current_level.traps:
+                if self.player.actor.colliderect(trap.actor):
+                    self.player.hit()
+                    self.player.actor.pos = PLAYER_START_POSITION
+                    if self.player.lives <= 0:
+                        break
+
+    def draw(self):
+        if self.state == "menu":
+            self.menu.draw()
+            return
+        if self.state in ("playing", "gameover"):
+            screen.clear()
+            screen.fill("skyblue")
+            # draw level
+            self.current_level.draw()
+            self.player.draw()
+            self.draw_hud()
+
+            if self.state == "gameover":
+                self.game_over_screen.draw()
+
+    def draw_hud(self):
+        life_text = f"Lives: {self.player.lives}"
+        score_text = f"Score: {self.player.score}"
+        screen.draw.text(life_text, (10, 10), fontsize=28, color="white")
+        screen.draw.text(score_text, (10, 40), fontsize=24, color="white")
+
+    def check_vertical_collisions(self, player_obj):
+        platform_under = False
+        platform_over = False
+
+        for tile in self.current_level.platforms:
+            if player_obj.actor.colliderect(tile.actor):
+                # falling
+                if player_obj.vy > 0:
+                    player_obj.actor.bottom = tile.actor.top
+                    player_obj.vy = 0
+                    platform_under = True
+                # rising
+                elif player_obj.vy < 0:
+                    player_obj.actor.top = tile.actor.bottom
+                    player_obj.vy = 0
+                    platform_over = True
+
+        return platform_under, platform_over
+
+    def check_horizontal_collisions(self, player_obj):
+        platform_left = False
+        platform_right = False
+
+        for tile in self.current_level.platforms:
+            if player_obj.actor.colliderect(tile.actor):
+                if player_obj.vx < 0:
+                    player_obj.actor.left = tile.actor.right + 2
+                    platform_left = True
+                elif player_obj.vx > 0:
+                    player_obj.actor.right = tile.actor.left - 2
+                    platform_right = True
+
+        return platform_left, platform_right
+
+    def on_player_death(self):
+        self.state = "gameover"
+        # player reset
+        self.player.reset(PLAYER_START_POSITION)
+        # trap reset
+        if self.current_level is not None:
+            self.current_level.reset()
+
+        if self.sound_on:
+            try:
+                music.stop()
+                sounds.game_over.play()
+            except Exception:
+                print("Error - game over sound")
+                pass
+
+
+# create the game instance
+game = Game()
+
+# ---------------- Starts game ----------------
 def draw():
-    screen.clear()
-    screen.fill("skyblue")
-
-    # Draw each platform element on the screen
-    # -----------------------------------------
-    for block in blocks:
-        block.draw()
-
-    for decoration_comp in decoration_complements:
-        decoration_comp.draw()
-
-    for decoration in decorations:
-        decoration.draw()
-
-    for platform in platforms:
-        platform.draw()
-
-    for trap in traps:
-        trap.draw()
-
-    for item in itens:
-        item.draw()
-
-    for w in win:
-        w.draw()
-
-    # -----------------------------------------
-
-    player.draw()
+    game.draw()
 
 
-def update():
-    # ---------------- GRAVITY AND VERTICAL COLLISIONS ----------------------
-    player.vy = player.vy + GRAVITY
+def update(dt):
+    if game.state == "playing":
+        game.update()
 
-    # player vertical update
-    player.y = player.y + player.vy
+def on_mouse_down(pos):
+    action = ""
 
-    # verify vertical collisions
-    platform_under, platform_over = collision_platform_y()
+    if game.state == "menu":
+        action = game.menu.on_mouse_down(pos)
 
-    # ---------------- player jump ----------------------------------------
-    if keyboard.space or keyboard.up:
-        if platform_under:
-            # returns jump speed
-            player.vy = JUMP_FORCE
+    if game.state == "gameover":
+        action = game.game_over_screen.on_mouse_down(pos)
 
-    # player idle
-    player.vx = 0
+    if action == "start":
+        game.state = "playing"
+        if game.sound_on:
+            music.stop()
+            music.play("game_music")
+            music.set_volume(0.5)
+    elif action == "toggle_sound":
+        game.toggle_sound()
+    elif action == "menu":
+        game.state = "menu"
+    elif action == "quit":
+        raise SystemExit
 
-    # ---------------- Player Walk --------------------------------------
-    if keyboard.left:
-        player.vx = -X_SPEED
-
-    if keyboard.right:
-        player.vx = X_SPEED
-
-    # player horizontal update
-    player.x = player.x + player.vx
-
-    # verify horizontal collisions
-    platform_left, platform_right = collision_platform_x()
-
-    # ---------------- COLLISION WITH SIDE EDGES OF THE SCREEN --------------------
-    if player.left < 0:
-        player.left = 0
-
-    if player.right > WIDTH:
-        player.right = WIDTH
-
-    # ---------------- COLLISION WITH TRAPS ---------------------------
-    for trap in traps:
-        if player.colliderect(trap):
-            player.pos = PLAYER_START_POSITION
-            break
+def on_key_down(key):
+    if key == keys.ESCAPE:
+        if game.state == "playing":
+            game.state = "menu"
+            if game.sound_on:
+                music.stop()
+                music.play("menu_music")
+                music.set_volume(0.5)
+        else:
+            game.state = "playing"
+            if game.sound_on:
+                music.stop()
+                music.play("game_music")
+                music.set_volume(0.5)
+    if key == keys.M:
+        game.toggle_sound()
