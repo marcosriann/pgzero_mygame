@@ -431,6 +431,31 @@ class GameOver:
         return None
 
 
+class YouWin:
+    def __init__(self):
+        self.menu_btn = Actor("ui/button_green")
+        self.menu_btn.center = (WIDTH // 2, HEIGHT // 2 + 20)
+        self.visible = True
+
+    def draw(self):
+        if self.visible:
+            screen.draw.filled_rect(Rect(312, 100, WIDTH - 624, HEIGHT - 200), (230, 255, 230))
+            screen.draw.text("YOU WIN!", center=(WIDTH // 2, HEIGHT // 2 - 120), fontsize=48, color="black")
+
+            self.menu_btn.draw()
+            screen.draw.text("Menu", center=(WIDTH // 2, HEIGHT // 2 + 20), color="black")
+
+            screen.draw.text("Developed by Marcos Rian", center=(WIDTH // 2, HEIGHT // 2 + 150),
+                             color="black", fontsize=18)
+
+    def on_mouse_down(self, pos):
+        if not self.visible:
+            return None
+        if self.menu_btn.collidepoint(pos):
+            return "menu"
+        return None
+
+
 class Game:
     def __init__(self):
         # Menu
@@ -439,6 +464,7 @@ class Game:
         self.menu = Menu()
 
         self.game_over_screen = GameOver()
+        self.you_win_screen = YouWin()
 
         # Level
         self.level_paths = ["tiled/map_01/", "tiled/map_02/"]  # add more paths for more levels
@@ -529,11 +555,16 @@ class Game:
                     # next level (if exists)
                     self.level_index += 1
                     if self.level_index >= len(self.level_paths):
-                        # loop back or end game
-                        self.state = "gameover"
+                        self.state = "youwin"
+                        if self.sound_on:
+                            try:
+                                music.stop()
+                                music.play("game_music")
+                                sounds.win.play()
+                            except Exception:
+                                pass
                     else:
                         self.load_level(self.level_index)
-
 
     def draw(self):
         if self.state == "menu":
@@ -549,6 +580,9 @@ class Game:
 
             if self.state == "gameover":
                 self.game_over_screen.draw()
+
+        if self.state == "youwin":
+            self.you_win_screen.draw()
 
     def draw_hud(self):
         life_text = f"Lives: {self.player.lives}"
@@ -640,6 +674,18 @@ def on_mouse_down(pos):
         game.state = "menu"
     elif action == "quit":
         raise SystemExit
+
+    if game.state == "youwin":
+        action = game.you_win_screen.on_mouse_down(pos)
+        game.level_index = 0
+        game.load_level(game.level_index)
+        if action == "menu":
+            game.state = "menu"
+            if game.sound_on:
+                music.stop()
+                music.play("menu_music")
+                music.set_volume(0.5)
+
 
 def on_key_down(key):
     if key == keys.ESCAPE:
