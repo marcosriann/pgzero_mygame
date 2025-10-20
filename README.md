@@ -52,3 +52,10 @@ pgzrun game.py
  Marcos Rian   
 
 ---
+
+**Assets:**
+
+https://kenney.nl/games
+
+
+https://brackeysgames.itch.io/brackeys-platformer-bundle
