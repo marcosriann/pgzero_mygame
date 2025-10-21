@@ -1,6 +1,6 @@
 # My PGZero Game
 
-Jogo de plataforma 2D desenvolvido em **Python** utilizando a biblioteca **PGZero**, com menu, sistema de vidas, múltiplos níveis, coleta de itens, inimigos animados e trilhas sonoras.
+2D platform game developed in **Python** using the **PGZero** library, with menu, life system, multiple levels, item collection, animated enemies and soundtracks.
 
 ---
 
@@ -10,26 +10,26 @@ Jogo de plataforma 2D desenvolvido em **Python** utilizando a biblioteca **PGZer
 
 ---
 
-## Como jogar
+## How to Play
 
-- **Mover para a direita:** seta →  
-- **Mover para a esquerda:** seta ←  
-- **Pular:** barra de espaço ou seta ↑  
-- **Menu:** tecla `ESC`  
-- **Ativar/desativar som:** tecla `M`
+- **Move right:** arrow →
+- **Move left:** arrow ←
+- **Jump:** spacebar or arrow ↑
+- **Menu:** ESC key
+- **Mute/unmute:** M key
 
-O jogador precisa **evitar os morcegos e armadilhas** até alcançar o **tile de vitória** para passar de fase.
+The player must **avoid bats and traps** until reaching the **victory tile** to advance to the next level.
 
-Se perder todas as vidas, aparece a tela de **Game Over**.
+If you lose all your lives, the **Game Over** screen appears.
 
 ---
 
-## Requisitos
+## Requirements
 
-- Python **3.8** ou superior  
-- Biblioteca **pgzero** instalada  
+- Python **3.8** or higher
+- **pgzero** library installed
 
-Para instalar o PGZero:
+To install PGZero:
 
 ```bash
 pip install pgzero
@@ -37,25 +37,27 @@ pip install pgzero
 
 ---
 
-## Como executar o jogo
+## How to run the game
 
-Rode o jogo usando o **PGZero Runner** (`pgzrun`):
+Run the game using **PGZero Runner** (`pgzrun`):
 
 ```bash
 pgzrun game.py
 ```
 
-> Não execute com `python game.py`, pois o PGZero usa seu próprio loop de execução.
+>Do not run with `python game.py`, as PGZero uses its own run loop.
 
 ---
-**Desenvolvido por:**  
- Marcos Rian   
+**Developed by:**  
+ Marcos Rian [GitHub](https://github.com/marcosriann) [LinkedIn](https://www.linkedin.com/in/marcosrian)
+ 
 
 ---
 
 **Links and Assets:**
 
 https://pygame-zero.readthedocs.io/en/stable/index.html
+
 
 https://kenney.nl/games
 
